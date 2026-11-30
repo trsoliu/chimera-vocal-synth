@@ -87,6 +87,36 @@ fn calibrated_nasal_geometry_changes_the_open_branch() {
 }
 
 #[test]
+fn tract_area_profile_shapes_regions_and_preserves_seals() {
+    let profile = serde_json::from_str(
+        r#"{"tract_section_area_ratios":[1.2,1.2,1.2,0.75,0.75]}"#,
+    )
+    .unwrap();
+    let make_shaped = || HumanVoice::with_timbre(48000.0, BODY_MALE, 2, profile).unwrap();
+    let make_normal = || HumanVoice::new(48000.0, BODY_MALE, 2);
+    let mut shaped = make_shaped();
+    let mut normal = make_normal();
+    normal.airway.apply(&NEUTRAL, 0.0);
+    shaped.airway.apply(&NEUTRAL, 0.0);
+    for (&a, &b) in normal.airway.ph_areas.iter().zip(&shaped.airway.ph_areas) {
+        assert!((b - 1.2 * a).abs() < 1e-12);
+    }
+    let i = normal.airway.n_or - 1;
+    assert!((shaped.airway.or_areas[i] - 0.75 * normal.airway.or_areas[i]).abs() < 1e-12);
+    let closure = HumanArtic { lip_ap: -0.4, ..NEUTRAL };
+    normal.airway.apply(&closure, 0.0);
+    shaped.airway.apply(&closure, 0.0);
+    assert!(normal.airway.or_min.contains(&0.0));
+    for (&a, &b) in normal.airway.or_min.iter().zip(&shaped.airway.or_min) {
+        assert_eq!(a == 0.0, b == 0.0);
+    }
+    let samples = sustain(make_shaped(), 128);
+    assert!(samples.iter().all(|s| s.is_finite()));
+    assert_eq!(samples, sustain(make_shaped(), 41));
+    assert_ne!(samples, sustain(make_normal(), 128));
+}
+
+#[test]
 fn rejects_nonphysical_inputs_before_rendering() {
     let bad = PhysicalTimbre {
         opening_bend: -1.5,

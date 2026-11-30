@@ -58,6 +58,7 @@ pub struct HumanAirway {
     /// below this area (cm²) the closing rate slows with √A, so the seal is reached smoothly
     pub seal_ease: f64,
     velum_port_area_ratio: f64,
+    tract_area_multipliers: Option<[Vec<f64>; 2]>,
     /// areas committed at the start of the current control step (slew-limit baseline)
     base: Option<[Vec<f64>; 4]>,
     base_dt: f64,
@@ -158,6 +159,7 @@ impl HumanAirway {
             seal_hi: 0.4,
             seal_ease: 0.03,
             velum_port_area_ratio,
+            tract_area_multipliers: None,
             base: None,
             base_dt: 0.0,
             noise_list: Vec::with_capacity(8),
@@ -169,6 +171,21 @@ impl HumanAirway {
     #[inline]
     pub fn branch_of(&self, t: Tube, i: isize) -> usize {
         t.branch(i.clamp(0, t.n as isize - 2) as usize)
+    }
+
+    /// Sample the profile at the section centers. It follows each tube's changing length.
+    pub(crate) fn set_tract_area_profile(&mut self, ratios: [f64; 5]) {
+        let section_ratios = |n: usize, first: f64| {
+            (0..n)
+                .map(|i| {
+                    let at = first + 2.0 * (i as f64 + 0.5) / n as f64;
+                    let left = at as usize;
+                    ratios[left] + (at - left as f64) * (ratios[left + 1] - ratios[left])
+                })
+                .collect()
+        };
+        self.tract_area_multipliers = (ratios != [1.0; 5])
+            .then(|| [section_ratios(self.n_ph, 0.0), section_ratios(self.n_or, 2.0)]);
     }
 
     /// Geometry → targets for the next block. `dt > 0` enables slew limiting.
@@ -197,6 +214,18 @@ impl HumanAirway {
         self.tract.compute(a, &mut f);
         f.velum_port *= self.velum_port_area_ratio;
         let (ph_len, or_len) = self.tract.resample(a, &f, &mut self.ph_areas, &mut self.or_areas, Some(&mut self.ph_min), Some(&mut self.or_min));
+        if let Some(ratios) = &self.tract_area_multipliers {
+            let tubes = [
+                (&mut self.ph_areas, &mut self.ph_min),
+                (&mut self.or_areas, &mut self.or_min),
+            ];
+            for ((areas, minima), ratios) in tubes.into_iter().zip(ratios) {
+                for ((area, minimum), ratio) in areas.iter_mut().zip(minima).zip(ratios) {
+                    *area *= *ratio;
+                    *minimum *= *ratio;
+                }
+            }
+        }
         if dt > 0.0
             && let Some(base) = &self.base
         {

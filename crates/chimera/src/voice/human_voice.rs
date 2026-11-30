@@ -235,6 +235,7 @@ impl HumanVoice {
             law.oral.0 *= timbre.oral_area_ratio;
             law.front.0 *= timbre.front_area_ratio;
             law.ahead.0 *= timbre.front_area_ratio;
+            airway.set_tract_area_profile(timbre.tract_section_area_ratios);
             let noise = &mut airway.noise_gain;
             noise.glottis *= timbre.aspiration_ratio;
             noise.constriction *= timbre.frication_ratio;

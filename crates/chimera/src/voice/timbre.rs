@@ -12,6 +12,8 @@ pub struct PhysicalTimbre {
     pub pharynx_area_ratio: f64,
     pub oral_area_ratio: f64,
     pub front_area_ratio: f64,
+    /// Area multipliers at the glottis, mid-pharynx, velum, mid-mouth, and lips.
+    pub tract_section_area_ratios: [f64; 5],
     pub nasal_length_ratio: f64,
     pub nasal_area_ratio: f64,
     /// Acoustic opening at the same velum pose. A completely closed port remains closed.
@@ -37,6 +39,7 @@ impl Default for PhysicalTimbre {
             pharynx_area_ratio: 1.0,
             oral_area_ratio: 1.0,
             front_area_ratio: 1.0,
+            tract_section_area_ratios: [1.0; 5],
             nasal_length_ratio: 1.0,
             nasal_area_ratio: 1.0,
             velum_port_area_ratio: 1.0,
@@ -80,6 +83,7 @@ impl PhysicalTimbre {
         if ranges
             .into_iter()
             .all(|(value, lo, hi)| (lo..=hi).contains(&value))
+            && self.tract_section_area_ratios.iter().all(|v| (0.60..=1.50).contains(v))
         {
             Ok(())
         } else {
