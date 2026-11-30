@@ -42,11 +42,11 @@ const TONE_LETTERS = ["", "˥", "˧˥", "˨˩˦", "˥˩", ""];
 
 /** Phrases as shown under the text box: IPA with stress marks, aspiration and tone letters. */
 export function transcribe(phrases: { segments: Segment[]; intonation?: string }[]): string {
-  // a tone letter ends its syllable: after the nucleus, or after a nasal coda (a nasal right after
-  // a toned nucleus)
+  // A tone letter ends its syllable, including the nasal where the syllable has a coda.
+  const isCoda = (s?: Segment) => s?.nasalCoda ?? /^[nŋ]$/.test(s?.ipa ?? "");
   const tone = (segs: Segment[], i: number) => {
-    const t = segs[i].tone ?? (/^[nŋ]$/.test(segs[i].ipa) ? segs[i - 1]?.tone : undefined);
-    return t && !(segs[i].tone && /^[nŋ]$/.test(segs[i + 1]?.ipa ?? "")) ? TONE_LETTERS[t] : "";
+    const t = segs[i].tone ?? (isCoda(segs[i]) ? segs[i - 1]?.tone : undefined);
+    return t && !(segs[i].tone && isCoda(segs[i + 1])) ? TONE_LETTERS[t] : "";
   };
   return phrases.map((p) => p.segments.map((s, i) => (s.tone ? "" : s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + (s.aspirated ? "ʰ" : "") + tone(p.segments, i) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
 }

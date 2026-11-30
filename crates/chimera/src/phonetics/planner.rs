@@ -169,6 +169,7 @@ struct Seg<'a> {
     f0: Option<f64>,
     aspirated: Option<bool>,
     tone: Option<u8>,
+    nasal_coda: Option<bool>,
     def: Option<PhonemeDef>,
     vowel: Option<ArticPatch>,
     glide_from: bool,
@@ -198,10 +199,10 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             let base = durs[si];
             for (i, p) in parts.iter().enumerate() {
                 let dur = if parts.len() > 1 { base * (if i == 0 { 0.55 } else { 0.45 }) } else { base };
-                segs.push(Seg { ipa: p, dur: Some(dur), stress: s.stress, f0: s.f0, aspirated: s.aspirated, tone: s.tone, def: None, vowel: None, glide_from: i > 0 });
+                segs.push(Seg { ipa: p, dur: Some(dur), stress: s.stress, f0: s.f0, aspirated: s.aspirated, tone: s.tone, nasal_coda: None, def: None, vowel: None, glide_from: i > 0 });
             }
         } else {
-            segs.push(Seg { ipa: &s.ipa, dur: Some(durs[si]), stress: s.stress, f0: s.f0, aspirated: s.aspirated, tone: s.tone, def: None, vowel: None, glide_from: false });
+            segs.push(Seg { ipa: &s.ipa, dur: Some(durs[si]), stress: s.stress, f0: s.f0, aspirated: s.aspirated, tone: s.tone, nasal_coda: s.nasal_coda, def: None, vowel: None, glide_from: false });
         }
     }
     for s in segs.iter_mut() {
@@ -499,13 +500,16 @@ fn tone_contour(tone: u8, prev: Option<u8>, last: bool) -> &'static [f64] {
 }
 
 /// The last segment of the rhyme whose nucleus is vowel `i`: a diphthong's second target, then a
-/// nasal coda (a nasal not followed by a vowel; one before a vowel is the next syllable's onset).
+/// nasal coda. Spelled Mandarin supplies the nasal's role before the syllables are flattened.
 fn rhyme_last(segs: &[Seg], i: usize) -> usize {
     let mut j = i;
     while j + 1 < segs.len() && segs[j + 1].glide_from {
         j += 1;
     }
-    let coda = segs.get(j + 1).and_then(|s| s.def).is_some_and(|d| d.nasal == Some(true)) && segs.get(j + 2).is_none_or(|s| s.vowel.is_none());
+    let coda = segs.get(j + 1).is_some_and(|nasal| {
+        nasal.def.is_some_and(|d| d.nasal == Some(true))
+            && nasal.nasal_coda.unwrap_or_else(|| segs.get(j + 2).is_none_or(|s| s.vowel.is_none()))
+    });
     if coda { j + 1 } else { j }
 }
 

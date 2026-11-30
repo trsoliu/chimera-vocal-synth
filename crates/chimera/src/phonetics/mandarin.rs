@@ -403,6 +403,9 @@ fn speech_durations(s: &mut Syl, last: bool) {
     let coda = s.segs.last().is_some_and(|x| x.ipa == "n" || x.ipa == "ŋ");
     let nucleus = s.segs.iter().position(|x| x.tone.is_some()).unwrap_or(s.segs.len());
     for (i, x) in s.segs.iter_mut().enumerate() {
+        if matches!(x.ipa.as_str(), "m" | "n" | "ŋ") {
+            x.nasal_coda = Some(i > nucleus);
+        }
         let ms = match x.ipa.as_str() {
             _ if i == nucleus => {
                 let mut d = if s.tone == 5 { 120.0 } else { 150.0 };

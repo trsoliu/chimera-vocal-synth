@@ -159,6 +159,8 @@ export interface Segment {
   aspirated?: boolean;
   /** lexical tone of a syllable nucleus (Mandarin 1–4, 5 neutral) */
   tone?: number;
+  /** Whether a Mandarin nasal ends the syllable, when the boundary is known. */
+  nasalCoda?: boolean;
 }
 
 export interface PlannedSegment {

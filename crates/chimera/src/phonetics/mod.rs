@@ -41,6 +41,9 @@ pub struct Segment {
     /// lexical tone of a syllable nucleus (Mandarin 1–4, 5 neutral): the pitch contour over its rhyme
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tone: Option<u8>,
+    /// Whether a Mandarin nasal ends its syllable. Unset for segments without known syllable boundaries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nasal_coda: Option<bool>,
 }
 
 impl Segment {

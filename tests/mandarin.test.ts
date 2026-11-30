@@ -50,4 +50,6 @@ describe("mandarin", () => {
 test("the transcription puts each tone letter at its syllable's end", async () => {
   const { transcribe } = await import("../src/ui/words.ts");
   expect(transcribe(zh.toPhrases("今天很好"))).toBe("tɕin˥ tʰjɛn˥ hən˧˥ haʊ˨˩˦");
+  expect(transcribe(zh.toPhrases("xin1 an1"))).toBe("ɕin˥ an˥");
+  expect(transcribe(zh.toPhrases("wo3 ni2"))).toBe("wo˨˩˦ ni˧˥");
 });
