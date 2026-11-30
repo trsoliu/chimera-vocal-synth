@@ -25,8 +25,10 @@ use chimera::phonetics::sing::{
 use chimera::phonetics::songs::DEMO_SONGS;
 use chimera::phonetics::syllables::lyrics_to_syllables;
 use chimera::phonetics::{Intonation, Plan, Syllable};
+use chimera::phonetics::vowel_adjustments::VowelAdjustments;
 use chimera::voice::human_voice::{HumanVoice, SCOPE_POINTS, SourcePatch, VoiceTelemetry};
 use chimera::voice::timbre::PhysicalTimbre;
+use serde::de::DeserializeOwned;
 use std::io::Read;
 use std::time::Instant;
 
@@ -162,13 +164,14 @@ pub fn say(g: &EnglishG2P, text: &str, body_name: &str) -> Result<Spoken, String
 
 /// [`say`] for phrases from any front end.
 pub fn say_phrases(phrases: &[chimera::phonetics::english::Phrase], body_name: &str) -> Result<Spoken, String> {
-    say_phrases_with_timbre(phrases, body_name, None)
+    say_phrases_with_timbre(phrases, body_name, None, None)
 }
 
 fn say_phrases_with_timbre(
     phrases: &[chimera::phonetics::english::Phrase],
     body_name: &str,
     timbre: Option<PhysicalTimbre>,
+    vowels: Option<&VowelAdjustments>,
 ) -> Result<Spoken, String> {
     let b = body(body_name)?;
     let f0 = text_f0(body_name);
@@ -208,15 +211,20 @@ fn say_phrases_with_timbre(
             pause: Some(p.pause),
         })
         .collect();
-    let plan = plan_phrases(
+    let body = body_mix(body_name)?;
+    let mut plan = plan_phrases(
         &inputs,
         &PlanOptions {
-            body: body_name.into(),
+            body,
             t0: 0.05,
             f0: Some(f0),
             ..Default::default()
         },
     );
+    if let Some(vowels) = vowels {
+        vowels.validate(body)?;
+        vowels.apply_to_plan(&mut plan);
+    }
     voice.schedule(&plan.gestures);
     let total = js_round(FS * (plan.end + 0.3)) as usize;
     let mut out = vec![0f32; total];
@@ -244,28 +252,35 @@ pub fn text(ctx: &Ctx, a: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn take_json<T: DeserializeOwned>(positional: &mut Vec<String>, option: &str) -> Result<Option<T>, String> {
+    let Some(i) = positional.iter().position(|arg| arg == option) else { return Ok(None) };
+    if i + 1 >= positional.len() || positional[i + 1].starts_with("--") {
+        return Err(format!("{option} expects a JSON file"));
+    }
+    if positional[i + 2..].iter().any(|arg| arg == option) {
+        return Err(format!("{option} may be supplied once"));
+    }
+    let path = &positional[i + 1];
+    let json = std::fs::read(path).map_err(|err| format!("{path}: {err}"))?;
+    let parsed = serde_json::from_slice(&json).map_err(|err| format!("{path}: {err}"))?;
+    positional.drain(i..i + 2);
+    Ok(Some(parsed))
+}
+
 /// Mandarin (characters or pinyin) through the phrase planner. `render mandarin <out> ["你好。"] [body]`
 pub fn mandarin(ctx: &Ctx, a: &[String]) -> Result<(), String> {
     let mut positional = a.to_vec();
-    let timbre = if let Some(i) = positional.iter().position(|arg| arg == "--timbre") {
-        if i + 1 >= positional.len() || positional[i + 1].starts_with("--") {
-            return Err("--timbre expects a JSON file".into());
-        }
-        if positional[i + 2..].iter().any(|arg| arg == "--timbre") {
-            return Err("--timbre may be supplied once".into());
-        }
-        let path = &positional[i + 1];
-        let json = std::fs::read(path).map_err(|err| format!("{path}: {err}"))?;
-        let t = serde_json::from_slice(&json).map_err(|err| format!("{path}: {err}"))?;
-        positional.drain(i..i + 2);
-        Some(t)
-    } else {
-        None
-    };
+    let timbre = take_json(&mut positional, "--timbre")?;
+    let vowels = take_json(&mut positional, "--vowels")?;
     let a = &positional;
     let name = arg(a, 0, "out/mandarin");
     let text = arg(a, 1, "你好。");
-    let s = say_phrases_with_timbre(&mandarin_g2p()?.to_phrases(text), arg(a, 2, "male"), timbre)?;
+    let s = say_phrases_with_timbre(
+        &mandarin_g2p()?.to_phrases(text),
+        arg(a, 2, "male"),
+        timbre,
+        vowels.as_ref(),
+    )?;
     println!("{}", s.shown);
     let file = wav_name(name);
     ctx.write_wav(&file, &s.out)?;

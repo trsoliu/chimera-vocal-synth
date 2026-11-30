@@ -55,6 +55,10 @@ An empty object uses the body's normal settings. The controls adjust vocal-fold 
 closure, vocal tract dimensions and cross sections, and acoustic losses. The same settings
 apply to every sentence.
 
+To adjust specific vowel targets, pass a second JSON file with `--vowels`. A profile such
+as `{"ɛ":{"jaw_cm":0.1,"tongue_y_cm":-0.1}}` modifies the score before the articulators
+move. The adjustments use the planner's existing vowel transitions.
+
 ## Docs
 
 - [docs/architecture.md](docs/architecture.md): the acoustic model (FDTD airway, sources,

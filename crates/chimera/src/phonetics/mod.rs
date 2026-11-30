@@ -15,6 +15,7 @@ pub mod planner;
 pub mod sing;
 pub mod songs;
 pub mod syllables;
+pub mod vowel_adjustments;
 pub mod vowel_data;
 
 /// One phoneme in an utterance.
