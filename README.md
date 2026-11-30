@@ -55,6 +55,10 @@ An empty object uses the body's normal settings. The controls adjust vocal-fold 
 closure, vocal tract dimensions and cross sections, and acoustic losses. The same settings
 apply to every sentence.
 
+The nasal tube uses `nasal_length_ratio` and `nasal_area_ratio`.
+`velum_port_area_ratio` scales the acoustic opening for a given velum pose.
+All three use `1.0` as the body's baseline.
+
 To adjust specific vowel targets, pass a second JSON file with `--vowels`. A profile such
 as `{"ɛ":{"jaw_cm":0.1,"tongue_y_cm":-0.1}}` modifies the score before the articulators
 move. The adjustments use the planner's existing vowel transitions.

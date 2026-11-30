@@ -57,6 +57,7 @@ pub struct HumanAirway {
     pub seal_hi: f64,
     /// below this area (cm²) the closing rate slows with √A, so the seal is reached smoothly
     pub seal_ease: f64,
+    velum_port_area_ratio: f64,
     /// areas committed at the start of the current control step (slew-limit baseline)
     base: Option<[Vec<f64>; 4]>,
     base_dt: f64,
@@ -67,6 +68,16 @@ pub struct HumanAirway {
 impl HumanAirway {
     /// `fs`: internal sample rate (Hz).
     pub fn new(fs: f64, body: HumanBody) -> Self {
+        Self::with_nasal_geometry(fs, body, 1.0, 1.0, 1.0)
+    }
+
+    pub(crate) fn with_nasal_geometry(
+        fs: f64,
+        body: HumanBody,
+        nasal_length_ratio: f64,
+        nasal_area_ratio: f64,
+        velum_port_area_ratio: f64,
+    ) -> Self {
         let k = body.scale;
         let tract = HumanVocalTract::new(body);
         let mut net = AirwayNetwork::new(fs);
@@ -81,7 +92,7 @@ impl HumanAirway {
         let trachea = net.add_tube(TubeSpec::new("trachea", js_max(6.0, (tr_len / js_max(dx_min, 0.9 * k)).floor()) as usize, tr_len, Area::Uniform(2.5 * k * k)).wall(Some(WALL_TRACHEA)));
         let pharynx = net.add_tube(TubeSpec::new("pharynx", n_ph, 8.8 * k, Area::Uniform(3.0 * k * k)).wall(Some(WALL_SOFT)).radiating(0.25).perimeter(1.25));
         let oral = net.add_tube(TubeSpec::new("oral", n_or, 8.3 * k, Area::Uniform(3.0 * k * k)).wall(Some(WALL_SOFT)).radiating(0.25).perimeter(1.5));
-        let na_len = 11.4 * k;
+        let na_len = 11.4 * k * nasal_length_ratio;
         let n_na = js_max(8.0, (na_len / js_max(dx_min, 0.5 * k)).floor()) as usize;
         let na_areas: Vec<f64> = (0..n_na)
             .map(|i| {
@@ -95,7 +106,7 @@ impl HumanAirway {
                 } else {
                     1.0
                 };
-                a * k * k
+                a * k * k * nasal_area_ratio
             })
             .collect();
         let nasal = net.add_tube(TubeSpec::new("nasal", n_na, na_len, Area::Profile(na_areas)).wall(Some(WALL_NASAL)).perimeter(3.2).viscous(2.5));
@@ -146,6 +157,7 @@ impl HumanAirway {
             seal_lo: 0.03,
             seal_hi: 0.4,
             seal_ease: 0.03,
+            velum_port_area_ratio,
             base: None,
             base_dt: 0.0,
             noise_list: Vec::with_capacity(8),
@@ -183,6 +195,7 @@ impl HumanAirway {
         // compute into the frame kept from last time (its buffers are reused)
         let mut f = self.frame.take().unwrap_or_else(|| core::mem::take(&mut self.scratch_frame));
         self.tract.compute(a, &mut f);
+        f.velum_port *= self.velum_port_area_ratio;
         let (ph_len, or_len) = self.tract.resample(a, &f, &mut self.ph_areas, &mut self.or_areas, Some(&mut self.ph_min), Some(&mut self.or_min));
         if dt > 0.0
             && let Some(base) = &self.base

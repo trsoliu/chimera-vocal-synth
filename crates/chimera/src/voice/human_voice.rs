@@ -222,7 +222,13 @@ impl HumanVoice {
         }
         let m = oversample;
         let fs = fs_out * m as f64;
-        let mut airway = HumanAirway::new(fs, body);
+        let mut airway = match timbre {
+            Some(timbre) => HumanAirway::with_nasal_geometry(
+                fs, body, timbre.nasal_length_ratio, timbre.nasal_area_ratio,
+                timbre.velum_port_area_ratio,
+            ),
+            None => HumanAirway::new(fs, body),
+        };
         if let Some(timbre) = timbre {
             let law = &mut airway.tract.area_law;
             law.pharynx.0 *= timbre.pharynx_area_ratio;

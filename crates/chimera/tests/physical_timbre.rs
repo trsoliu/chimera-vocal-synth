@@ -1,5 +1,5 @@
 use chimera::{
-    anatomy::human::BODY_MALE,
+    anatomy::human::{ArticKey, ArticPatch, BODY_MALE, HumanArtic, NEUTRAL},
     voice::{
         human_voice::{HumanVoice, SourcePatch},
         timbre::PhysicalTimbre,
@@ -55,6 +55,35 @@ fn timbre_is_applied_in_the_airway_and_survives_source_changes() {
             sustain(HumanVoice::new(rate, BODY_MALE, oversample), 128)
         );
     }
+}
+
+#[test]
+fn calibrated_nasal_geometry_changes_the_open_branch() {
+    let timbre: PhysicalTimbre = serde_json::from_str(
+        r#"{"nasal_length_ratio":0.85,"nasal_area_ratio":1.25,"velum_port_area_ratio":0.7}"#,
+    )
+    .unwrap();
+    let make_tuned = || HumanVoice::with_timbre(48000.0, BODY_MALE, 2, timbre).unwrap();
+    let make_normal = || HumanVoice::new(48000.0, BODY_MALE, 2);
+    let mut tuned = make_tuned();
+    let mut normal = make_normal();
+    assert!(tuned.airway.nasal.n < normal.airway.nasal.n);
+    let nasal_area = |voice: &HumanVoice| voice.airway.net.area[voice.airway.nasal.first_node()];
+    assert!((nasal_area(&tuned) / nasal_area(&normal) - 1.25).abs() < 1e-12);
+    let posture = HumanArtic { velum: 0.42, ..NEUTRAL };
+    let normal_port = normal.airway.apply(&posture, 0.0).velum_port;
+    let tuned_port = tuned.airway.apply(&posture, 0.0).velum_port;
+    assert!((tuned_port - 0.7 * normal_port).abs() < 1e-12);
+    assert_eq!(tuned.airway.apply(&NEUTRAL, 0.0).velum_port, 0.0);
+
+    let nasal_audio = |mut voice: HumanVoice, block_size| {
+        voice.set_articulation(&ArticPatch::default().with(ArticKey::Velum, 0.42), None);
+        sustain(voice, block_size)
+    };
+    let actual = nasal_audio(make_tuned(), 128);
+    assert!(actual.iter().all(|s| s.is_finite()));
+    assert_eq!(actual, nasal_audio(make_tuned(), 67));
+    assert_ne!(actual, nasal_audio(make_normal(), 128));
 }
 
 #[test]
