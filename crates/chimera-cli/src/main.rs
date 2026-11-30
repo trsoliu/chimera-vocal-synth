@@ -18,7 +18,7 @@ usage: chimera <command> [args] [--float]
 
   render speech  <out> [\"ipa / ipa\"] [male|female|child]
   render text    <out> [\"English text.\"] [male|female|child]
-  render mandarin <out> [\"你好。 or ni3 hao3.\"] [male|female|child]
+  render mandarin <out> [\"你好。 or ni3 hao3.\"] [male|female|child] [--timbre <parameters.json>]
   render song    [outdir] [male|female|child]
   render notes   <in.json> <out> [male|female|child] [--artic tracks.json] [--tele voice.tele]
                  (melody file; midi <= 0 is a rest; --artic also writes the articulators at 100 Hz)

@@ -26,6 +26,9 @@ pub struct GlottisParams {
     pub skew: f64,
     /// 0 = smooth (raised-cosine) closure, 1 = abrupt slope at closure
     pub closure_sharpness: f64,
+    /// Monotonic changes to the shape of each half of the open phase, with the endpoints fixed.
+    pub opening_bend: f64,
+    pub closing_bend: f64,
     /// vocal effort 0..1 (scales amplitude; pressed voice lowers OQ)
     pub effort: f64,
     /// cycle-to-cycle period perturbation (fraction, e.g. 0.006)
@@ -56,6 +59,8 @@ pub const DEFAULT_GLOTTIS: GlottisParams = GlottisParams {
     open_quotient: 0.62,
     skew: 0.62,
     closure_sharpness: 0.6,
+    opening_bend: 0.0,
+    closing_bend: 0.0,
     effort: 0.7,
     jitter: 0.004,
     shimmer: 0.03,
@@ -203,12 +208,12 @@ impl ParametricGlottis {
         if p.fry > 0.0 {
             oq = oq * (1.0 - p.fry) + 0.28 * p.fry;
         }
-        let mut pulse = shape(self.phase, oq, p.skew, p.closure_sharpness);
+        let mut pulse = shape(self.phase, oq, &p);
         if p.fry > 0.3 {
             // second, weaker pulse shortly after the first (double pulsing typical of fry)
             let ph2 = self.phase - 0.38;
             if ph2 > 0.0 {
-                pulse += 0.55 * smoothstep(0.3, 0.8, p.fry) * shape(ph2, oq * 0.8, p.skew, p.closure_sharpness);
+                pulse += 0.55 * smoothstep(0.3, 0.8, p.fry) * shape(ph2, oq * 0.8, &p);
             }
         }
         let effort_scale = 0.45 + 0.75 * p.effort;
@@ -230,17 +235,24 @@ impl ParametricGlottis {
 
 /// Normalised area pulse (0..1) at cycle phase ph.
 #[inline]
-fn shape(ph: f64, oq: f64, skew: f64, sharp: f64) -> f64 {
+fn shape(ph: f64, oq: f64, params: &GlottisParams) -> f64 {
     if ph >= oq {
         return 0.0;
     }
     let t = ph / oq;
-    let s = clamp(skew, 0.3, 0.9);
+    let s = clamp(params.skew, 0.3, 0.9);
     if t < s {
-        return 0.5 - 0.5 * cos((PI * t) / s);
+        let opening = t / s;
+        return 0.5 - 0.5 * cos((PI * t) / s + PI * bend(opening, params.opening_bend));
     }
-    let u = (t - s) / (1.0 - s);
+    let closing = (t - s) / (1.0 - s);
+    let u = closing + bend(closing, params.closing_bend);
     let soft = 0.5 + 0.5 * cos(PI * u);
     let hard = cos(0.5 * PI * u);
-    soft + (hard - soft) * sharp
+    soft + (hard - soft) * params.closure_sharpness
+}
+
+#[inline]
+fn bend(position: f64, amount: f64) -> f64 {
+    amount * position * (1.0 - position)
 }

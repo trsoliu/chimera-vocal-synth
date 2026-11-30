@@ -44,6 +44,17 @@ cargo run --release -p chimera-cli -- compare tsp    # against 23 real speakers 
 bun tools/spectrogram.ts in.wav out.png
 ```
 
+Mandarin text can also use a local physical-timbre profile.
+
+```sh
+cargo run --release -p chimera-cli -- render mandarin out/mandarin "早上好。" male --timbre .private/timbre.json
+```
+
+The JSON object uses the fields of [`PhysicalTimbre`](crates/chimera/src/voice/timbre.rs).
+An empty object uses the body's normal settings. The controls adjust vocal-fold opening and
+closure, vocal tract dimensions and cross sections, and acoustic losses. The same settings
+apply to every sentence.
+
 ## Docs
 
 - [docs/architecture.md](docs/architecture.md): the acoustic model (FDTD airway, sources,

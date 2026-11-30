@@ -26,6 +26,7 @@ use chimera::phonetics::songs::DEMO_SONGS;
 use chimera::phonetics::syllables::lyrics_to_syllables;
 use chimera::phonetics::{Intonation, Plan, Syllable};
 use chimera::voice::human_voice::{HumanVoice, SCOPE_POINTS, SourcePatch, VoiceTelemetry};
+use chimera::voice::timbre::PhysicalTimbre;
 use std::io::Read;
 use std::time::Instant;
 
@@ -161,6 +162,14 @@ pub fn say(g: &EnglishG2P, text: &str, body_name: &str) -> Result<Spoken, String
 
 /// [`say`] for phrases from any front end.
 pub fn say_phrases(phrases: &[chimera::phonetics::english::Phrase], body_name: &str) -> Result<Spoken, String> {
+    say_phrases_with_timbre(phrases, body_name, None)
+}
+
+fn say_phrases_with_timbre(
+    phrases: &[chimera::phonetics::english::Phrase],
+    body_name: &str,
+    timbre: Option<PhysicalTimbre>,
+) -> Result<Spoken, String> {
     let b = body(body_name)?;
     let f0 = text_f0(body_name);
     let shown: Vec<String> = phrases
@@ -186,7 +195,10 @@ pub fn say_phrases(phrases: &[chimera::phonetics::english::Phrase], body_name: &
             }
         })
         .collect();
-    let mut voice = HumanVoice::new(FS, b, 2);
+    let mut voice = match timbre {
+        Some(t) => HumanVoice::with_timbre(FS, b, 2, t)?,
+        None => HumanVoice::new(FS, b, 2),
+    };
     voice.set_source(&SourcePatch::f0(f0));
     let inputs: Vec<PhraseInput> = phrases
         .iter()
@@ -234,9 +246,26 @@ pub fn text(ctx: &Ctx, a: &[String]) -> Result<(), String> {
 
 /// Mandarin (characters or pinyin) through the phrase planner. `render mandarin <out> ["你好。"] [body]`
 pub fn mandarin(ctx: &Ctx, a: &[String]) -> Result<(), String> {
+    let mut positional = a.to_vec();
+    let timbre = if let Some(i) = positional.iter().position(|arg| arg == "--timbre") {
+        if i + 1 >= positional.len() || positional[i + 1].starts_with("--") {
+            return Err("--timbre expects a JSON file".into());
+        }
+        if positional[i + 2..].iter().any(|arg| arg == "--timbre") {
+            return Err("--timbre may be supplied once".into());
+        }
+        let path = &positional[i + 1];
+        let json = std::fs::read(path).map_err(|err| format!("{path}: {err}"))?;
+        let t = serde_json::from_slice(&json).map_err(|err| format!("{path}: {err}"))?;
+        positional.drain(i..i + 2);
+        Some(t)
+    } else {
+        None
+    };
+    let a = &positional;
     let name = arg(a, 0, "out/mandarin");
     let text = arg(a, 1, "你好。");
-    let s = say_phrases(&mandarin_g2p()?.to_phrases(text), arg(a, 2, "male"))?;
+    let s = say_phrases_with_timbre(&mandarin_g2p()?.to_phrases(text), arg(a, 2, "male"), timbre)?;
     println!("{}", s.shown);
     let file = wav_name(name);
     ctx.write_wav(&file, &s.out)?;

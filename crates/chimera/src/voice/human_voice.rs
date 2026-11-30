@@ -3,6 +3,7 @@
 //! AudioWorklet, a DAW's audio thread) and offline, sample for sample.
 
 use super::human_airway::HumanAirway;
+use super::timbre::PhysicalTimbre;
 use crate::airway::decimator::Decimator;
 use crate::anatomy::geom::Vec2;
 use crate::anatomy::human::{ArticKey, ArticPatch, BODY_MALE, HumanBody, N_ARTIC};
@@ -152,6 +153,7 @@ pub struct HumanVoice {
     pub glottis: crate::sources::glottis::ParametricGlottis,
     pub artic: ArticulatorBank,
     pub source: VoiceSource,
+    timbre: Option<PhysicalTimbre>,
     dec: Decimator,
     /// internal samples per control step
     ctrl_every: usize,
@@ -201,9 +203,38 @@ pub struct HumanVoice {
 impl HumanVoice {
     /// A voice rendering at `fs_out`, simulating at `fs_out · oversample`.
     pub fn new(fs_out: f64, body: HumanBody, oversample: usize) -> Self {
+        Self::build(fs_out, body, oversample, None)
+    }
+
+    /// Construct a voice with a calibrated tract and glottal pulse.
+    pub fn with_timbre(
+        fs_out: f64, body: HumanBody, oversample: usize, timbre: PhysicalTimbre,
+    ) -> Result<Self, &'static str> {
+        timbre.validate()?;
+        Ok(Self::build(fs_out, body, oversample, Some(timbre)))
+    }
+
+    fn build(fs_out: f64, mut body: HumanBody, oversample: usize, timbre: Option<PhysicalTimbre>) -> Self {
+        if let Some(timbre) = timbre {
+            body.pharynx *= timbre.pharynx_ratio;
+            body.tongue_radius *= timbre.tongue_radius_ratio;
+            body.lip_width *= timbre.lip_width_ratio;
+        }
         let m = oversample;
         let fs = fs_out * m as f64;
-        let airway = HumanAirway::new(fs, body);
+        let mut airway = HumanAirway::new(fs, body);
+        if let Some(timbre) = timbre {
+            let law = &mut airway.tract.area_law;
+            law.pharynx.0 *= timbre.pharynx_area_ratio;
+            law.oral.0 *= timbre.oral_area_ratio;
+            law.front.0 *= timbre.front_area_ratio;
+            law.ahead.0 *= timbre.front_area_ratio;
+            let noise = &mut airway.noise_gain;
+            noise.glottis *= timbre.aspiration_ratio;
+            noise.constriction *= timbre.frication_ratio;
+            noise.teeth *= timbre.frication_ratio;
+            airway.net.viscous_scale *= timbre.viscous_loss_ratio;
+        }
         let n_tract = airway.n_ph + airway.n_or;
         let mut v = HumanVoice {
             fs_out,
@@ -213,6 +244,7 @@ impl HumanVoice {
             glottis: crate::sources::glottis::ParametricGlottis::new(fs),
             artic: ArticulatorBank::new(),
             source: DEFAULT_SOURCE,
+            timbre,
             dec: Decimator::new(m),
             ctrl_every: 64 * m,
             ctrl_counter: 0,
@@ -306,7 +338,10 @@ impl HumanVoice {
     }
 
     fn apply_source(&mut self) {
-        let s = self.source;
+        let mut s = self.source;
+        if let Some(roughness) = self.timbre.and_then(|timbre| timbre.roughness) {
+            s.roughness = roughness;
+        }
         let g = &mut self.glottis.params;
         let k2 = self.airway.body.scale * self.airway.body.scale;
         g.amplitude = 0.17 * k2 * (if s.voiced { 1.0 } else { 0.0 });
@@ -338,6 +373,14 @@ impl HumanVoice {
         g.vibrato_rate = s.vibrato_rate;
         g.drift = s.drift;
         g.effort = clamp((s.pressure.abs() - 3.0) / 10.0, 0.0, 1.0);
+        if let Some(timbre) = self.timbre {
+            g.open_quotient = clamp(g.open_quotient + timbre.open_quotient_offset, 0.25, 0.98);
+            g.skew = clamp(g.skew + timbre.pulse_skew_offset, 0.3, 0.9);
+            g.closure_sharpness = clamp(g.closure_sharpness + timbre.closure_sharpness_offset, 0.0, 1.0);
+            g.opening_bend = timbre.opening_bend;
+            g.closing_bend = timbre.closing_bend;
+            g.chink *= timbre.glottal_leak_ratio;
+        }
     }
 
     /// Render `out.len()` output samples.
